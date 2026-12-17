@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="jojoPurpleStar" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#c084fc"/>
+      <stop offset="50%" stop-color="#9333ea"/>
+      <stop offset="100%" stop-color="#6b21a8"/>
+    </linearGradient>
+  </defs>
+  <!-- Sky-blue comic offset shadow -->
+  <polygon
+    points="272,58 326,184 462,198 360,290 388,424 272,356 156,424 184,290 82,198 218,184"
+    fill="#7dd3fc"
+    stroke="#7dd3fc"
+    stroke-width="28"
+    stroke-linejoin="round"
+  />
+  <!-- Main puffy JoJo Purple Star (transparent background for browser tabs) -->
+  <polygon
+    points="250,42 304,168 440,182 338,274 366,408 250,340 134,408 162,274 60,182 196,168"
+    fill="url(#jojoPurpleStar)"
+    stroke="#2e1065"
+    stroke-width="24"
+    stroke-linejoin="round"
+  />
+</svg>
