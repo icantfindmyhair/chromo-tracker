@@ -284,6 +284,7 @@ function summarizeMonth(rows, settings) {
   let cardOnlySpend = 0;
   let actualSpend = 0;
   let moneyIn = 0;
+  let monthCashback = 0;
 
   const cardCatMap = {};
   const actualCatMap = {};
@@ -298,6 +299,7 @@ function summarizeMonth(rows, settings) {
 
     if (flow === 'in') {
       moneyIn += amt;
+      if (tx.category === 'Cashback') monthCashback += amt;
       incomeCatMap[tx.category] = (incomeCatMap[tx.category] || 0) + amt;
       continue;
     }
@@ -366,6 +368,7 @@ function summarizeMonth(rows, settings) {
     cardCategories,
     actualSpend: r2(actualSpend),
     moneyIn: r2(moneyIn),
+    monthCashback: r2(monthCashback),
     netCashflow: r2(moneyIn - actualSpend),
     actualCategories,
     actualByMethod,
@@ -654,10 +657,16 @@ async function handleApi(request, env, url) {
       }
     }
 
+    const allTimeCbRow = await env.DB.prepare(
+      "SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE flow = 'in' AND category = 'Cashback'"
+    ).first();
+    const summary = summarizeMonth(transactions, settings);
+    summary.allTimeCashback = Math.round((Number(allTimeCbRow?.total) || 0) * 100) / 100;
+
     return json({
       month,
       settings,
-      summary: summarizeMonth(transactions, settings),
+      summary,
       trends: recentMonths.map((m) => trendMap[m]),
       transactions,
     });
