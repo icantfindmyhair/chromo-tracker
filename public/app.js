@@ -23,6 +23,8 @@ const QUICK_MERCHANTS = [
   { name: 'SMRT', category: 'Transport', icon: '🚇' },
   { name: 'Taobao', category: 'Shopping', icon: '📦' },
   { name: 'Shopee', category: 'Shopping', icon: '🛍️' },
+  { name: 'NTUC', category: 'Wellness', icon: '🛒' },
+  { name: 'Scarlett', category: 'Wellness', icon: '🧺' },
   { name: 'ActiveSG', category: 'Wellness', icon: '💪' },
   { name: 'Badminton', category: 'Entertainment', icon: '🏸', method: 'PayNow' },
 ];
@@ -83,7 +85,7 @@ const state = {
     card_name: 'DBS Chromo',
     currency: 'S$',
     monthly_target: 500,
-    bonus_cap_spend: 600,
+    bonus_cap_spend: 750,
   },
   summary: null,
   transactions: [],
@@ -758,6 +760,14 @@ function closeTxModal() {
   $('txModal').classList.add('hidden');
 }
 
+function openInfoModal() {
+  $('infoModal').classList.remove('hidden');
+}
+
+function closeInfoModal() {
+  $('infoModal').classList.add('hidden');
+}
+
 function openSettingsModal() {
   $('settingCardName').value = state.settings.card_name;
   $('settingTarget').value = state.settings.monthly_target;
@@ -828,6 +838,12 @@ function wireEvents() {
   $('closeTxModalBtn').addEventListener('click', closeTxModal);
   $('txModal').addEventListener('click', (e) => {
     if (e.target === $('txModal')) closeTxModal();
+  });
+
+  $('infoBtn').addEventListener('click', openInfoModal);
+  $('closeInfoBtn').addEventListener('click', closeInfoModal);
+  $('infoModal').addEventListener('click', (e) => {
+    if (e.target === $('infoModal')) closeInfoModal();
   });
 
   $('settingsBtn').addEventListener('click', openSettingsModal);

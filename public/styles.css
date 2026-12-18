@@ -162,6 +162,19 @@ html, body {
   gap: 8px;
 }
 
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#infoBtn {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 800;
+  font-size: 17px;
+}
+
 .month-label {
   background: var(--surface);
   color: var(--border-ink);
@@ -1075,6 +1088,58 @@ input:focus { border-color: var(--border-ink); background: #ffffff; }
   border: none;
   border-top: 1.5px solid #dbeafe;
   margin: 18px 0;
+}
+
+/* Info Sheet */
+.info-box {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1.5px solid #bfdbfe;
+  border-radius: 14px;
+  padding: 13px 14px;
+}
+
+.info-box-warn {
+  background: #fff7ed;
+  border-color: #fdba74;
+}
+
+.info-box h3 {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  font-weight: 850;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--border-ink);
+}
+
+.info-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+}
+
+.info-cat-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+}
+
+.info-cat-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed #dbeafe;
+}
+
+.info-cat-row:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
 }
 
 .toast {

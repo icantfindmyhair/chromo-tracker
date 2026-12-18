@@ -43,7 +43,10 @@
         <button id="monthLabelBtn" class="month-label" title="Jump to current month"></button>
         <button id="nextMonthBtn" class="icon-btn" aria-label="Next month">&rsaquo;</button>
       </div>
-      <button id="settingsBtn" class="icon-btn" aria-label="Settings">&#9881;</button>
+      <div class="topbar-actions">
+        <button id="infoBtn" class="icon-btn" aria-label="DBS Chromo Cashback Guide">i</button>
+        <button id="settingsBtn" class="icon-btn" aria-label="Settings">&#9881;</button>
+      </div>
     </header>
 
     <main class="content">
@@ -87,7 +90,7 @@
         <div class="card">
           <div class="section-head">
             <h2>Top 2 Bonus Categories (5%)</h2>
-            <span class="muted small" id="bonusCapLabel">Cap S$600/cat</span>
+            <span class="muted small" id="bonusCapLabel">Cap S$750/cat</span>
           </div>
           <div id="topCategoriesList" class="stack-sm"></div>
         </div>
@@ -314,6 +317,54 @@
           <button type="submit" id="saveTxBtn" class="btn-primary">Save</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- DBS Chromo Cashback Info Sheet -->
+  <div id="infoModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>★ DBS Chromo Guide</h2>
+        <button id="closeInfoBtn" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="stack-md info-content">
+        <div class="info-box">
+          <h3>Key Cashback Rules (Ages 21–29)</h3>
+          <ul class="info-list">
+            <li><strong>Calendar Month:</strong> Tracked <strong>1st to last day of month</strong> (separate from your 14th eStatement bill date). Transactions must <strong>post</strong> within the month — hit target a couple days early.</li>
+            <li><strong>Min Spend:</strong> <strong>S$500/month</strong> in eligible spend unlocks bonus cashback.</li>
+            <li><strong>Top 2 Auto Categories:</strong> <strong>5% total</strong> (1% base + 4% bonus), bonus capped at <strong>S$30/cat</strong> (= <strong>S$750 spend/cat</strong>).</li>
+            <li><strong>Other Local SGD Spend:</strong> <strong>1% base</strong> cashback (no min spend).</li>
+            <li><strong>Overall Monthly Cap:</strong> <strong>S$150</strong> total cashback/month (base + bonus).</li>
+            <li><strong>Foreign Currency (FCY):</strong> 0% FX fee &amp; counts toward S$500 min spend, but earns <strong>0% cashback</strong>.</li>
+            <li><strong>After Age 30:</strong> Switches (4th month after turning 30) to flat <strong>1.7% uncapped</strong> cashback with no min spend.</li>
+          </ul>
+        </div>
+
+        <div class="info-box">
+          <h3>6 Eligible 5% Bonus Categories</h3>
+          <div class="info-cat-grid">
+            <div class="info-cat-row"><span>🍜 <strong>Dining</strong></span><span class="muted">Restaurants, cafes, fast food, food delivery (Sukiya, Kopitiam)</span></div>
+            <div class="info-cat-row"><span>🛍️ <strong>Shopping</strong></span><span class="muted">Retail, clothing, online stores (Shopee, Taobao in SGD, Uniqlo)</span></div>
+            <div class="info-cat-row"><span>🚇 <strong>Transport</strong></span><span class="muted">SimplyGo (SMRT/bus), Grab/Gojek rides, taxis, petrol</span></div>
+            <div class="info-cat-row"><span>🎬 <strong>Entertainment</strong></span><span class="muted">Movies, concerts, streaming, ticketing, attractions</span></div>
+            <div class="info-cat-row"><span>💪 <strong>Wellness</strong></span><span class="muted">Supermarkets (MCC 5411: <strong>NTUC</strong>, <strong>Scarlett</strong>, Cold Storage, Giant), pharmacies, beauty, gyms (ActiveSG)</span></div>
+            <div class="info-cat-row"><span>✈️ <strong>Travel</strong></span><span class="muted">Airlines, hotels, travel agencies (SGD spend)</span></div>
+          </div>
+        </div>
+
+        <div class="info-box info-box-warn">
+          <h3>Exclusions (0% Cashback &amp; No Min Spend)</h3>
+          <ul class="info-list">
+            <li><strong>Rent</strong> &amp; property management (MCC 6513)</li>
+            <li><strong>Utilities</strong> (SP Group, MCC 4900) &amp; <strong>AXS / SmoovPay</strong></li>
+            <li><strong>E-wallet top-ups</strong> (PayLah!, GrabPay, YouTrip, Revolut)</li>
+            <li><strong>Insurance, hospitals, schools/education, government/taxes, charities</strong></li>
+          </ul>
+          <p class="muted small" style="margin:8px 0 0">Classification depends on each merchant's registered Visa/Mastercard MCC. Verify latest T&amp;Cs in DBS digibank.</p>
+        </div>
+      </div>
     </div>
   </div>
 
