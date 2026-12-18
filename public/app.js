@@ -103,6 +103,7 @@ const state = {
   modalFlow: 'out',
   modalMethod: 'DBS Chromo',
   modalCategory: 'Dining',
+  modalOwnMode: 'all', // 'all' | 'partial' | 'none'
 };
 
 const $ = (id) => document.getElementById(id);
@@ -138,6 +139,16 @@ function formatCentsValue(raw) {
   const digits = String(raw || '').replace(/\D/g, '').slice(0, 9);
   const cents = digits ? parseInt(digits, 10) : 0;
   return (cents / 100).toFixed(2);
+}
+
+function getEffectiveOwnAmount(tx) {
+  if (tx.flow === 'in') return Number(tx.amount) || 0;
+  const amt = Math.max(0, Number(tx.amount) || 0);
+  if (tx.own_amount !== null && tx.own_amount !== undefined && tx.own_amount !== '') {
+    const n = Number(tx.own_amount);
+    if (Number.isFinite(n)) return Math.round(Math.max(0, Math.min(amt, n)) * 100) / 100;
+  }
+  return Number(tx.is_own_spend) === 1 ? Math.round(amt * 100) / 100 : 0;
 }
 
 function fmtMoney(n) {
@@ -218,10 +229,11 @@ async function loadGraphData() {
   renderGraphsTab();
 }
 
-function sortTransactions(list, sortBy) {
+function sortTransactions(list, sortBy, useOwnAmount = false) {
   const copy = [...list];
   if (sortBy === 'amount') {
-    copy.sort((a, b) => Number(b.amount) - Number(a.amount));
+    const getAmt = (t) => (useOwnAmount ? getEffectiveOwnAmount(t) : Number(t.amount));
+    copy.sort((a, b) => getAmt(b) - getAmt(a));
   } else if (sortBy === 'category') {
     copy.sort((a, b) => a.category.localeCompare(b.category) || b.date.localeCompare(a.date));
   } else {
@@ -305,21 +317,32 @@ function renderCardTab() {
     (t) => t.payment_method === cardName && t.flow !== 'in'
   );
   if (state.cardFilter === 'own') {
-    cardRows = cardRows.filter((t) => Number(t.is_own_spend) === 1);
+    cardRows = cardRows.filter((t) => getEffectiveOwnAmount(t) > 0);
   }
   cardRows = sortTransactions(cardRows, state.cardSort);
 
   const listEl = $('cardTxList');
   if (!cardRows.length) {
-    listEl.innerHTML = `<div class="empty-state">No ${escapeHtml(cardName)} entries for this filter. Tap <strong>+</strong> to add one.</div>`;
+    listEl.innerHTML = `<div class="empty-state">No ${escapeHtml(cardName)} entries for this filter. Tap the star to add one.</div>`;
     return;
   }
 
   listEl.innerHTML = cardRows
     .map((tx) => {
-      const isOwn = Number(tx.is_own_spend) === 1;
+      const amt = Number(tx.amount) || 0;
+      const ownAmt = getEffectiveOwnAmount(tx);
+      const isPartial = ownAmt > 0 && ownAmt < amt;
+      const isFullOwn = ownAmt >= amt && amt > 0;
       const badge = getCatBadge(tx.category);
       const displayDate = formatDisplayDate(tx.date);
+
+      const ownPill = isPartial
+        ? `<button type="button" class="inline-own-check partial" data-action="edit">★ Own ${fmtMoney(ownAmt)}</button>`
+        : `<label class="inline-own-check ${isFullOwn ? 'checked' : ''}">
+             <input type="checkbox" data-action="toggle-own" ${isFullOwn ? 'checked' : ''} />
+             <span>${isFullOwn ? '★ Own' : '☆ Not Own'}</span>
+           </label>`;
+
       return `
         <div class="tx-item" data-id="${escapeHtml(tx.id)}">
           <div class="tx-icon-bubble" data-action="edit" style="background:${badge.bg}">${badge.icon}</div>
@@ -332,11 +355,8 @@ function renderCardTab() {
             </div>
           </div>
           <div class="tx-right">
-            <div class="tx-amount" data-action="edit">${fmtMoney(tx.amount)}</div>
-            <label class="inline-own-check ${isOwn ? 'checked' : ''}">
-              <input type="checkbox" data-action="toggle-own" ${isOwn ? 'checked' : ''} />
-              <span>${isOwn ? '★ Own' : '☆ Not Own'}</span>
-            </label>
+            <div class="tx-amount" data-action="edit">${fmtMoney(amt)}</div>
+            ${ownPill}
           </div>
         </div>
       `;
@@ -371,7 +391,7 @@ function renderActualTab() {
   }
 
   let rows = state.transactions.filter(
-    (t) => t.flow === 'in' || Number(t.is_own_spend) === 1
+    (t) => t.flow === 'in' || getEffectiveOwnAmount(t) > 0
   );
   const cbBar = $('cashbackSummaryBar');
   if (state.actualFlowFilter === 'out') {
@@ -388,7 +408,7 @@ function renderActualTab() {
     cbBar.classList.add('hidden');
   }
 
-  rows = sortTransactions(rows, state.actualSort);
+  rows = sortTransactions(rows, state.actualSort, true);
   const listEl = $('actualTxList');
   if (!rows.length) {
     listEl.innerHTML = `<div class="empty-state">No entries for this view.</div>`;
@@ -398,6 +418,9 @@ function renderActualTab() {
   listEl.innerHTML = rows
     .map((tx) => {
       const isIn = tx.flow === 'in';
+      const totalAmt = Number(tx.amount) || 0;
+      const shownAmt = isIn ? totalAmt : getEffectiveOwnAmount(tx);
+      const isPartial = !isIn && shownAmt < totalAmt;
       const badge = getCatBadge(tx.category);
       const displayDate = formatDisplayDate(tx.date);
       return `
@@ -408,11 +431,12 @@ function renderActualTab() {
             <div class="tx-meta">
               <span class="tx-cat-pill" style="background:${badge.bg};color:${badge.fg}">${escapeHtml(tx.category)}</span>
               <span>${escapeHtml(tx.payment_method)}</span>
+              ${isPartial ? `<span>· of ${fmtMoney(totalAmt)}</span>` : ''}
               <span>· ${escapeHtml(displayDate)}</span>
             </div>
           </div>
           <div class="tx-right">
-            <div class="tx-amount ${isIn ? 'income' : ''}" data-action="edit">${isIn ? '+' : '-'}${fmtMoney(tx.amount)}</div>
+            <div class="tx-amount ${isIn ? 'income' : ''}" data-action="edit">${isIn ? '+' : '-'}${fmtMoney(shownAmt)}</div>
           </div>
         </div>
       `;
@@ -755,8 +779,14 @@ function renderModalControls() {
     ).join('');
   }
 
-  const showOwnCheck = !isIn && state.modalMethod === state.settings.card_name;
-  $('ownCheckboxRow').classList.toggle('hidden', !showOwnCheck);
+  const showOwnSplit = !isIn && state.modalMethod === state.settings.card_name;
+  $('ownSplitSection').classList.toggle('hidden', !showOwnSplit);
+  if (showOwnSplit) {
+    document.querySelectorAll('#ownModeSegmented .seg-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.ownMode === state.modalOwnMode);
+    });
+    $('ownPortionWrap').classList.toggle('hidden', state.modalOwnMode !== 'partial');
+  }
 }
 
 function syncDateDisplay() {
@@ -764,30 +794,44 @@ function syncDateDisplay() {
 }
 
 function openAddModal(tx = null) {
-  $('modalCurrencyPrefix').textContent = state.settings.currency || 'S$';
+  const cur = state.settings.currency || 'S$';
+  $('modalCurrencyPrefix').textContent = cur;
+  $('portionCurrencyPrefix').textContent = cur;
   if (tx) {
     $('txModalTitle').textContent = 'Edit Entry';
     $('txIdInput').value = tx.id;
-    $('amountInput').value = Number(tx.amount).toFixed(2);
+    const totalAmt = Number(tx.amount) || 0;
+    const ownAmt = getEffectiveOwnAmount(tx);
+    $('amountInput').value = totalAmt.toFixed(2);
     $('merchantInput').value = tx.merchant || '';
     $('dateInput').value = tx.date || getSgtDate();
     $('notesInput').value = tx.notes || '';
     state.modalFlow = tx.flow === 'in' ? 'in' : 'out';
     state.modalMethod = tx.payment_method;
     state.modalCategory = tx.category;
-    $('ownSpendCheckbox').checked = Number(tx.is_own_spend) === 1;
+    if (ownAmt <= 0) {
+      state.modalOwnMode = 'none';
+      $('ownAmountInput').value = '0.00';
+    } else if (ownAmt < totalAmt) {
+      state.modalOwnMode = 'partial';
+      $('ownAmountInput').value = ownAmt.toFixed(2);
+    } else {
+      state.modalOwnMode = 'all';
+      $('ownAmountInput').value = '0.00';
+    }
     $('deleteTxBtn').classList.remove('hidden');
   } else {
     $('txModalTitle').textContent = 'Quick Add';
     $('txIdInput').value = '';
     $('amountInput').value = '0.00';
+    $('ownAmountInput').value = '0.00';
     $('merchantInput').value = '';
     $('dateInput').value = getSgtDate();
     $('notesInput').value = '';
     state.modalFlow = 'out';
     state.modalMethod = state.activeTab === 'card' ? state.settings.card_name : state.modalMethod;
     state.modalCategory = 'Dining';
-    $('ownSpendCheckbox').checked = true;
+    state.modalOwnMode = 'all';
     $('deleteTxBtn').classList.add('hidden');
   }
 
@@ -1053,20 +1097,38 @@ function wireEvents() {
     }
   });
 
+  $('ownModeSegmented').addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    state.modalOwnMode = btn.dataset.ownMode;
+    renderModalControls();
+    if (state.modalOwnMode === 'partial') {
+      setTimeout(() => {
+        const ownInp = $('ownAmountInput');
+        ownInp.focus();
+        const len = ownInp.value.length;
+        ownInp.setSelectionRange(len, len);
+      }, 40);
+    }
+  });
+
   // ATM-style cents-first amount input (always 2 decimal places)
-  const amtInput = $('amountInput');
-  amtInput.addEventListener('input', () => {
-    amtInput.value = formatCentsValue(amtInput.value);
-    const len = amtInput.value.length;
-    amtInput.setSelectionRange(len, len);
-  });
-  amtInput.addEventListener('focus', () => {
-    if (!amtInput.value) amtInput.value = '0.00';
-    requestAnimationFrame(() => {
-      const len = amtInput.value.length;
-      amtInput.setSelectionRange(len, len);
+  const wireCentsInput = (el) => {
+    el.addEventListener('input', () => {
+      el.value = formatCentsValue(el.value);
+      const len = el.value.length;
+      el.setSelectionRange(len, len);
     });
-  });
+    el.addEventListener('focus', () => {
+      if (!el.value) el.value = '0.00';
+      requestAnimationFrame(() => {
+        const len = el.value.length;
+        el.setSelectionRange(len, len);
+      });
+    });
+  };
+  wireCentsInput($('amountInput'));
+  wireCentsInput($('ownAmountInput'));
 
   // Save entry
   $('txForm').addEventListener('submit', async (e) => {
@@ -1080,6 +1142,30 @@ function wireEvents() {
     const isCardOut =
       state.modalFlow === 'out' && state.modalMethod === state.settings.card_name;
 
+    let isOwnSpend = 1;
+    let ownAmount = null;
+    if (isCardOut) {
+      if (state.modalOwnMode === 'none') {
+        isOwnSpend = 0;
+        ownAmount = 0;
+      } else if (state.modalOwnMode === 'partial') {
+        const portion = Number($('ownAmountInput').value);
+        if (!Number.isFinite(portion) || portion < 0) {
+          showToast('Enter a valid portion');
+          return;
+        }
+        if (portion > numericAmount) {
+          showToast('My portion cannot exceed total');
+          return;
+        }
+        ownAmount = portion;
+        isOwnSpend = portion > 0 ? 1 : 0;
+      } else {
+        isOwnSpend = 1;
+        ownAmount = null;
+      }
+    }
+
     const payload = {
       flow: state.modalFlow,
       amount: $('amountInput').value.trim(),
@@ -1087,7 +1173,8 @@ function wireEvents() {
       date: $('dateInput').value,
       category: state.modalCategory,
       payment_method: state.modalMethod,
-      is_own_spend: isCardOut ? ($('ownSpendCheckbox').checked ? 1 : 0) : 1,
+      is_own_spend: isOwnSpend,
+      own_amount: ownAmount,
       notes: $('notesInput').value.trim(),
     };
 

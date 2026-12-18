@@ -285,10 +285,27 @@
           <div id="methodChipGroup" class="chip-grid"></div>
         </div>
 
-        <label id="ownCheckboxRow" class="own-check-card">
-          <input type="checkbox" id="ownSpendCheckbox" checked />
-          <strong>My Own Spend</strong>
-        </label>
+        <div id="ownSplitSection" class="stack-sm">
+          <div class="segmented three-seg" id="ownModeSegmented">
+            <button type="button" class="seg-btn active" data-own-mode="all">All Mine</button>
+            <button type="button" class="seg-btn" data-own-mode="partial">Partial</button>
+            <button type="button" class="seg-btn" data-own-mode="none">Not Mine</button>
+          </div>
+          <div id="ownPortionWrap" class="portion-row hidden">
+            <label class="field-label" for="ownAmountInput" style="margin:0">My Portion</label>
+            <div class="portion-input-box">
+              <span class="portion-prefix" id="portionCurrencyPrefix">S$</span>
+              <input
+                id="ownAmountInput"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9.]*"
+                value="0.00"
+                autocomplete="off"
+              />
+            </div>
+          </div>
+        </div>
 
         <div>
           <label class="field-label">Category</label>

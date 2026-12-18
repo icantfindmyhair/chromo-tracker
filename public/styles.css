@@ -636,6 +636,12 @@ html, body {
   color: #0369a1;
 }
 
+.inline-own-check.partial {
+  background: linear-gradient(135deg, #fef9c3, #e0f2fe);
+  border-color: #eab308;
+  color: #a16207;
+}
+
 .inline-own-check input {
   position: absolute;
   opacity: 0;
@@ -1088,6 +1094,71 @@ input:focus { border-color: var(--border-ink); background: #ffffff; }
   padding: 4px;
   border-radius: 12px;
   border: 1.5px solid var(--border);
+}
+
+.segmented.three-seg {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.seg-btn.active[data-own-mode="all"] {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1.5px solid #38bdf8;
+}
+
+.seg-btn.active[data-own-mode="partial"] {
+  background: #fef9c3;
+  color: #a16207;
+  border: 1.5px solid #eab308;
+}
+
+.seg-btn.active[data-own-mode="none"] {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1.5px solid #94a3b8;
+}
+
+.portion-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #fefce8;
+  border: 1.5px solid #eab308;
+  border-radius: 14px;
+  padding: 8px 12px;
+}
+
+.portion-input-box {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: #ffffff;
+  border: 1.5px solid var(--border-ink);
+  border-radius: 10px;
+  padding: 6px 10px;
+  width: 148px;
+}
+
+.portion-prefix {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.portion-input-box input {
+  border: none;
+  background: transparent;
+  font-size: 18px;
+  font-weight: 800;
+  padding: 0;
+  text-align: right;
+  width: 100%;
+}
+
+.portion-input-box input:focus {
+  border: none;
+  background: transparent;
 }
 
 .seg-btn {
