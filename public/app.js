@@ -1,14 +1,30 @@
-const EXPENSE_CATEGORIES = [
+const CHROMO_BONUS_CATEGORIES = [
   'Dining',
-  'Clothing',
-  'Online Shopping',
-  'Groceries',
-  'Rent',
-  'Bills',
+  'Shopping',
+  'Transport',
   'Entertainment',
-  'Badminton',
-  'Gym',
+  'Wellness',
+  'Travel',
+];
+
+const EXPENSE_CATEGORIES = [
+  ...CHROMO_BONUS_CATEGORIES,
+  'Rent',
+  'Telco',
   'Others',
+];
+
+const NON_BONUS_CATS = new Set(['Rent', 'Telco']);
+
+const QUICK_MERCHANTS = [
+  { name: 'Sukiya', category: 'Dining', icon: '🍛' },
+  { name: 'Kopitiam', category: 'Dining', icon: '☕' },
+  { name: 'Hawker', category: 'Dining', icon: '🍜' },
+  { name: 'SMRT', category: 'Transport', icon: '🚇' },
+  { name: 'Taobao', category: 'Shopping', icon: '📦' },
+  { name: 'Shopee', category: 'Shopping', icon: '🛍️' },
+  { name: 'ActiveSG', category: 'Wellness', icon: '💪' },
+  { name: 'Badminton', category: 'Entertainment', icon: '🏸' },
 ];
 
 const INCOME_CATEGORIES = [
@@ -29,28 +45,26 @@ const PAYMENT_METHODS = [
 ];
 
 const CAT_COLORS = {
-  Dining: '#0284c7',           // Johnny Sky Blue
-  Clothing: '#ec4899',         // Tusk Pink
-  'Online Shopping': '#eab308',// Horseshoe Gold
-  Groceries: '#10b981',        // Steel Ball Green
-  Rent: '#f43f5e',             // Frontier Coral
-  Bills: '#3b82f6',            // Denim Blue
-  Entertainment: '#8b5cf6',    // Twilight Violet
-  Badminton: '#14b8a6',        // Mint Spin
-  Gym: '#f97316',              // Desert Sunset
-  Others: '#64748b',           // Steel Grey
+  Dining: '#0284c7',        // Johnny Sky Blue
+  Shopping: '#ec4899',      // Tusk Pink
+  Transport: '#2563eb',     // Denim Royal Blue
+  Entertainment: '#8b5cf6', // JoJo Purple
+  Wellness: '#10b981',      // Steel Ball Green
+  Travel: '#eab308',        // Horseshoe Gold
+  Rent: '#f43f5e',          // Coral Rose (non-bonus)
+  Telco: '#f97316',         // Tangerine (non-bonus)
+  Others: '#64748b',        // Steel Grey
 };
 
 const CAT_BADGES = {
   Dining: { icon: '🍜', bg: '#e0f2fe', fg: '#0369a1' },
-  Clothing: { icon: '👗', bg: '#fce7f3', fg: '#be185d' },
-  'Online Shopping': { icon: '🛍️', bg: '#fef9c3', fg: '#a16207' },
-  Groceries: { icon: '🍓', bg: '#d1fae5', fg: '#047857' },
-  Rent: { icon: '🏠', bg: '#ffe4e6', fg: '#be123c' },
-  Bills: { icon: '⚡', bg: '#dbeafe', fg: '#1d4ed8' },
+  Shopping: { icon: '🛍️', bg: '#fce7f3', fg: '#be185d' },
+  Transport: { icon: '🚇', bg: '#dbeafe', fg: '#1d4ed8' },
   Entertainment: { icon: '🎬', bg: '#ede9fe', fg: '#6d28d9' },
-  Badminton: { icon: '🏸', bg: '#ccfbf1', fg: '#0f766e' },
-  Gym: { icon: '💪', bg: '#ffedd5', fg: '#c2410c' },
+  Wellness: { icon: '💪', bg: '#d1fae5', fg: '#047857' },
+  Travel: { icon: '✈️', bg: '#fef9c3', fg: '#a16207' },
+  Rent: { icon: '🏠', bg: '#ffe4e6', fg: '#be123c' },
+  Telco: { icon: '📱', bg: '#ffedd5', fg: '#c2410c' },
   Others: { icon: '⭐', bg: '#f1f5f9', fg: '#475569' },
   Salary: { icon: '💰', bg: '#d1fae5', fg: '#047857' },
   BCRS: { icon: '♻️', bg: '#ccfbf1', fg: '#0f766e' },
@@ -673,7 +687,7 @@ function renderModalControls() {
   $('merchantLabel').textContent = isIn ? 'Source / Label' : 'Merchant / Label';
   $('merchantInput').placeholder = isIn
     ? 'e.g. Monthly Salary, BCRS, Cashback'
-    : 'e.g. Ya Kun, Shopee, Gym';
+    : 'e.g. Sukiya, Shopee, SMRT';
 
   const methods = [
     state.settings.card_name,
@@ -688,11 +702,20 @@ function renderModalControls() {
     .join('');
 
   $('categoryChipGroup').innerHTML = cats
-    .map(
-      (c) =>
-        `<button type="button" class="chip ${state.modalCategory === c ? 'active' : ''}" data-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`
-    )
+    .map((c) => {
+      const nonBonus = !isIn && NON_BONUS_CATS.has(c) ? 'chip-nonbonus' : '';
+      return `<button type="button" class="chip ${nonBonus} ${state.modalCategory === c ? 'active' : ''}" data-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`;
+    })
     .join('');
+
+  $('merchantQuickWrap').classList.toggle('hidden', isIn);
+  if (!isIn) {
+    const curVal = $('merchantInput').value.trim().toLowerCase();
+    $('merchantQuickGroup').innerHTML = QUICK_MERCHANTS.map(
+      (qm) =>
+        `<button type="button" class="chip ${curVal === qm.name.toLowerCase() ? 'active' : ''}" data-qm-name="${escapeHtml(qm.name)}" data-qm-cat="${escapeHtml(qm.category)}">${qm.icon} ${escapeHtml(qm.name)}</button>`
+    ).join('');
+  }
 
   const showOwnCheck = !isIn && state.modalMethod === state.settings.card_name;
   $('ownCheckboxRow').classList.toggle('hidden', !showOwnCheck);
@@ -938,6 +961,21 @@ function wireEvents() {
     if (!btn) return;
     state.modalCategory = btn.dataset.cat;
     renderModalControls();
+  });
+
+  $('merchantQuickGroup').addEventListener('click', (e) => {
+    const btn = e.target.closest('.chip');
+    if (!btn) return;
+    $('merchantInput').value = btn.dataset.qmName;
+    state.modalCategory = btn.dataset.qmCat;
+    renderModalControls();
+  });
+
+  $('merchantInput').addEventListener('input', () => {
+    const curVal = $('merchantInput').value.trim().toLowerCase();
+    document.querySelectorAll('#merchantQuickGroup .chip').forEach((btn) => {
+      btn.classList.toggle('active', curVal === (btn.dataset.qmName || '').toLowerCase());
+    });
   });
 
   // Save entry

@@ -961,6 +961,34 @@ input:focus { border-color: var(--border-ink); background: #ffffff; }
   gap: 7px;
 }
 
+.quick-merchants .chip {
+  padding: 5px 10px;
+  font-size: 12px;
+  background: #ffffff;
+  border-color: #bfdbfe;
+  color: var(--text);
+}
+
+.quick-merchants .chip.active {
+  background: linear-gradient(135deg, #e0f2fe, #fce7f3);
+  border-color: var(--border-ink);
+  color: var(--border-ink);
+}
+
+.chip.chip-nonbonus {
+  border-style: dashed;
+  background: #fff7ed;
+  border-color: #fdba74;
+  color: #9a3412;
+}
+
+.chip.chip-nonbonus.active {
+  border-style: solid;
+  background: linear-gradient(135deg, #ffedd5, #ffe4e6);
+  border-color: #ea580c;
+  color: #9a3412;
+}
+
 .segmented {
   display: grid;
   grid-template-columns: 1fr 1fr;
