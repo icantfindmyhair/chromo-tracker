@@ -13,7 +13,7 @@ const DEFAULT_SETTINGS = {
   card_name: 'DBS Chromo',
   currency: 'S$',
   monthly_target: 500,
-  bonus_cap_spend: 600,
+  bonus_cap_spend: 750,
 };
 
 const CHROMO_BONUS_CATEGORIES = [
@@ -328,22 +328,17 @@ function summarizeMonth(rows, settings) {
     .map(([category, total]) => ({ category, total: r2(total) }))
     .sort((a, b) => b.total - a.total);
 
-  // DBS Chromo: 5% on top 2 eligible bonus categories (up to S$600 spend each = S$30/cat) when S$500 min spend met; 1% base on rest
+  // DBS Chromo: 1% base on eligible local spend + 4% bonus on top 2 eligible categories (bonus capped at S$30/cat = S$750 spend) when S$500 min spend met; overall cap S$150/mo
   const bonusSet = new Set(CHROMO_BONUS_CATEGORIES);
   const top2 = cardCategories.filter((c) => bonusSet.has(c.category)).slice(0, 2);
-  let estimatedCashback = 0;
+  let estimatedCashback = cardSpend * 0.01;
   if (cardSpend >= target) {
-    let bonusQualifiedSpend = 0;
     for (const item of top2) {
       const capped = Math.min(item.total, capSpend);
-      bonusQualifiedSpend += capped;
-      estimatedCashback += capped * 0.05;
+      estimatedCashback += capped * 0.04;
     }
-    const baseSpend = Math.max(0, cardSpend - bonusQualifiedSpend);
-    estimatedCashback += baseSpend * 0.01;
-  } else {
-    estimatedCashback = cardSpend * 0.01;
   }
+  estimatedCashback = Math.min(150, estimatedCashback);
 
   const actualCategories = Object.entries(actualCatMap)
     .map(([category, total]) => ({ category, total: r2(total) }))
