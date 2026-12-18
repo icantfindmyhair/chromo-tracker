@@ -43,7 +43,6 @@ const PAYMENT_METHODS = [
   'PayNow',
   'Debit',
   'Cash',
-  'Other Card',
 ];
 
 const CAT_COLORS = {
@@ -127,6 +126,18 @@ function formatMonthLabel(ym) {
   const [y, m] = ym.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, 1));
   return dt.toLocaleString('en-SG', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+function formatDisplayDate(ymd) {
+  if (!ymd || !/^\d{4}-\d{2}-\d{2}/.test(ymd)) return ymd || '';
+  const [y, m, d] = ymd.slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+}
+
+function formatCentsValue(raw) {
+  const digits = String(raw || '').replace(/\D/g, '').slice(0, 9);
+  const cents = digits ? parseInt(digits, 10) : 0;
+  return (cents / 100).toFixed(2);
 }
 
 function fmtMoney(n) {
@@ -245,9 +256,24 @@ function renderCardTab() {
   $('estCashbackText').textContent = `Est. ${fmtMoney(s.estimatedCashback)}`;
 
   const todaySgt = getSgtDate();
+  const curMonth = todaySgt.slice(0, 7);
   const [ty, tm, td] = todaySgt.split('-').map(Number);
   const daysInMonth = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
-  const showWarn = state.month === todaySgt.slice(0, 7) && !s.targetMet && td >= daysInMonth - 2;
+  const daysLeft = Math.max(0, daysInMonth - td);
+
+  const countdownEl = $('monthCountdownText');
+  if (state.month === curMonth) {
+    countdownEl.textContent =
+      daysLeft === 0 ? '⏳ Last day' : daysLeft === 1 ? '⏳ 1 day left' : `⏳ ${daysLeft} days left`;
+    countdownEl.classList.remove('hidden');
+  } else if (state.month < curMonth) {
+    countdownEl.textContent = 'Month ended';
+    countdownEl.classList.remove('hidden');
+  } else {
+    countdownEl.classList.add('hidden');
+  }
+
+  const showWarn = state.month === curMonth && !s.targetMet && td >= daysInMonth - 2;
   $('monthEndWarning').classList.toggle('hidden', !showWarn);
 
   $('cardOwnDisplay').textContent = fmtMoney(s.cardOwnSpend);
@@ -293,7 +319,7 @@ function renderCardTab() {
     .map((tx) => {
       const isOwn = Number(tx.is_own_spend) === 1;
       const badge = getCatBadge(tx.category);
-      const shortDate = tx.date ? tx.date.slice(5) : '';
+      const displayDate = formatDisplayDate(tx.date);
       return `
         <div class="tx-item" data-id="${escapeHtml(tx.id)}">
           <div class="tx-icon-bubble" data-action="edit" style="background:${badge.bg}">${badge.icon}</div>
@@ -301,7 +327,7 @@ function renderCardTab() {
             <div class="tx-title">${escapeHtml(tx.merchant)}</div>
             <div class="tx-meta">
               <span class="tx-cat-pill" style="background:${badge.bg};color:${badge.fg}">${escapeHtml(tx.category)}</span>
-              <span>${escapeHtml(shortDate)}</span>
+              <span>${escapeHtml(displayDate)}</span>
               ${tx.notes ? `<span>· ${escapeHtml(tx.notes)}</span>` : ''}
             </div>
           </div>
@@ -364,7 +390,7 @@ function renderActualTab() {
     .map((tx) => {
       const isIn = tx.flow === 'in';
       const badge = getCatBadge(tx.category);
-      const shortDate = tx.date ? tx.date.slice(5) : '';
+      const displayDate = formatDisplayDate(tx.date);
       return `
         <div class="tx-item" data-id="${escapeHtml(tx.id)}">
           <div class="tx-icon-bubble" data-action="edit" style="background:${badge.bg}">${badge.icon}</div>
@@ -373,7 +399,7 @@ function renderActualTab() {
             <div class="tx-meta">
               <span class="tx-cat-pill" style="background:${badge.bg};color:${badge.fg}">${escapeHtml(tx.category)}</span>
               <span>${escapeHtml(tx.payment_method)}</span>
-              <span>· ${escapeHtml(shortDate)}</span>
+              <span>· ${escapeHtml(displayDate)}</span>
             </div>
           </div>
           <div class="tx-right">
@@ -439,7 +465,8 @@ function renderGraphsTab() {
 
   if (state.graphSelectedIndex !== null && g.buckets[state.graphSelectedIndex]) {
     const sel = g.buckets[state.graphSelectedIndex];
-    $('graphInspectText').textContent = `${sel.fullLabel}: ${fmtMoney(sel[field])}`;
+    const selLabel = g.granularity === 'day' ? formatDisplayDate(sel.key) : sel.fullLabel;
+    $('graphInspectText').textContent = `${selLabel}: ${fmtMoney(sel[field])}`;
   } else {
     $('graphInspectText').textContent = 'Tap any bar or point to inspect';
   }
@@ -740,7 +767,7 @@ function openAddModal(tx = null) {
   } else {
     $('txModalTitle').textContent = 'Quick Add';
     $('txIdInput').value = '';
-    $('amountInput').value = '';
+    $('amountInput').value = '0.00';
     $('merchantInput').value = '';
     $('dateInput').value = getSgtDate();
     $('notesInput').value = '';
@@ -753,7 +780,14 @@ function openAddModal(tx = null) {
 
   renderModalControls();
   $('txModal').classList.remove('hidden');
-  if (!tx) setTimeout(() => $('amountInput').focus(), 80);
+  if (!tx) {
+    setTimeout(() => {
+      const inp = $('amountInput');
+      inp.focus();
+      const len = inp.value.length;
+      inp.setSelectionRange(len, len);
+    }, 80);
+  }
 }
 
 function closeTxModal() {
@@ -997,10 +1031,30 @@ function wireEvents() {
     });
   });
 
+  // ATM-style cents-first amount input (always 2 decimal places)
+  const amtInput = $('amountInput');
+  amtInput.addEventListener('input', () => {
+    amtInput.value = formatCentsValue(amtInput.value);
+    const len = amtInput.value.length;
+    amtInput.setSelectionRange(len, len);
+  });
+  amtInput.addEventListener('focus', () => {
+    if (!amtInput.value) amtInput.value = '0.00';
+    requestAnimationFrame(() => {
+      const len = amtInput.value.length;
+      amtInput.setSelectionRange(len, len);
+    });
+  });
+
   // Save entry
   $('txForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = $('txIdInput').value.trim();
+    const numericAmount = Number($('amountInput').value);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      showToast('Enter an amount greater than 0');
+      return;
+    }
     const isCardOut =
       state.modalFlow === 'out' && state.modalMethod === state.settings.card_name;
 

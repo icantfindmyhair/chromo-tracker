@@ -310,10 +310,29 @@ html, body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   font-size: 12.5px;
   color: var(--muted);
   font-weight: 600;
+}
+
+.progress-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.countdown-pill {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--border-ink);
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
 }
 
 .cashback-pill {
@@ -612,19 +631,19 @@ html, body {
 
 .own-check-card {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   background: var(--surface-2);
   border: 1.5px solid var(--border);
   border-radius: 14px;
-  padding: 12px;
+  padding: 11px 13px;
   cursor: pointer;
 }
 
 .own-check-card input {
   width: 18px;
   height: 18px;
-  margin-top: 2px;
+  margin: 0;
   accent-color: var(--accent);
   flex-shrink: 0;
 }

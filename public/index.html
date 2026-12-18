@@ -68,7 +68,10 @@
 
           <div class="progress-meta">
             <span id="targetRemainingText">S$500.00 left to unlock 5% cashback</span>
-            <span class="cashback-pill" id="estCashbackText">Est. S$0.00</span>
+            <div class="progress-pills">
+              <span class="countdown-pill" id="monthCountdownText"></span>
+              <span class="cashback-pill" id="estCashbackText">Est. S$0.00</span>
+            </div>
           </div>
 
           <div id="monthEndWarning" class="warning-banner hidden">
@@ -267,8 +270,10 @@
           <input
             id="amountInput"
             type="text"
-            inputmode="decimal"
-            placeholder="0.00"
+            inputmode="numeric"
+            pattern="[0-9.]*"
+            value="0.00"
+            autocomplete="off"
             required
           />
         </div>
@@ -280,10 +285,7 @@
 
         <label id="ownCheckboxRow" class="own-check-card">
           <input type="checkbox" id="ownSpendCheckbox" checked />
-          <div>
-            <strong>My Own Spend</strong>
-            <span class="muted small block">Checked = also counts in Actual Spending. Unchecked = excluded from Actual Spending.</span>
-          </div>
+          <strong>My Own Spend</strong>
         </label>
 
         <div>
