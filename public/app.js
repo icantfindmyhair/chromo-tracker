@@ -759,6 +759,10 @@ function renderModalControls() {
   $('ownCheckboxRow').classList.toggle('hidden', !showOwnCheck);
 }
 
+function syncDateDisplay() {
+  $('dateDisplayText').textContent = formatDisplayDate($('dateInput').value);
+}
+
 function openAddModal(tx = null) {
   $('modalCurrencyPrefix').textContent = state.settings.currency || 'S$';
   if (tx) {
@@ -787,6 +791,7 @@ function openAddModal(tx = null) {
     $('deleteTxBtn').classList.add('hidden');
   }
 
+  syncDateDisplay();
   renderModalControls();
   $('txModal').classList.remove('hidden');
   if (!tx) {
@@ -1038,6 +1043,14 @@ function wireEvents() {
     document.querySelectorAll('#merchantQuickGroup .chip').forEach((btn) => {
       btn.classList.toggle('active', curVal === (btn.dataset.qmName || '').toLowerCase());
     });
+  });
+
+  $('dateInput').addEventListener('change', syncDateDisplay);
+  $('dateInput').addEventListener('input', syncDateDisplay);
+  $('dateInput').addEventListener('click', () => {
+    if (typeof $('dateInput').showPicker === 'function') {
+      try { $('dateInput').showPicker(); } catch {}
+    }
   });
 
   // ATM-style cents-first amount input (always 2 decimal places)

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chromo-tracker-v21';
+const CACHE_NAME = 'chromo-tracker-v22';
 const SHELL_FILES = [
   '/',
   '/index.html',

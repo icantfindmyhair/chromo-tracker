@@ -1002,6 +1002,50 @@ input[type="date"] {
 
 input:focus { border-color: var(--border-ink); background: #ffffff; }
 
+.date-picker-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  padding: 11px 12px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.date-picker-wrap:focus-within {
+  border-color: var(--border-ink);
+  background: #ffffff;
+}
+
+.date-display-text {
+  color: var(--text);
+  letter-spacing: 0.01em;
+}
+
+.date-cal-icon {
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0.8;
+}
+
+.date-picker-wrap input[type="date"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
 .chip-grid {
   display: flex;
   flex-wrap: wrap;
