@@ -263,6 +263,30 @@ export function normalizeCategory(raw, flow = 'out') {
   return trimmed.slice(0, 40);
 }
 
+let schemaMigrated = false;
+
+async function ensureSchema(db) {
+  if (schemaMigrated) return;
+  try {
+    await db.prepare('ALTER TABLE transactions ADD COLUMN own_amount REAL DEFAULT NULL').run();
+  } catch {
+    // Column already exists
+  }
+  schemaMigrated = true;
+}
+
+export function getEffectiveOwnAmount(tx) {
+  if (tx.flow === 'in') return 0;
+  const amt = Math.max(0, Number(tx.amount) || 0);
+  if (tx.own_amount !== null && tx.own_amount !== undefined && tx.own_amount !== '') {
+    const n = Number(tx.own_amount);
+    if (Number.isFinite(n)) {
+      return Math.round(Math.max(0, Math.min(amt, n)) * 100) / 100;
+    }
+  }
+  return Number(tx.is_own_spend) === 1 ? Math.round(amt * 100) / 100 : 0;
+}
+
 async function loadSettings(db) {
   const { results } = await db.prepare('SELECT key, value FROM settings').all();
   const map = { ...DEFAULT_SETTINGS };
@@ -295,7 +319,6 @@ function summarizeMonth(rows, settings) {
     const amt = Number(tx.amount) || 0;
     const flow = tx.flow === 'in' ? 'in' : 'out';
     const isCard = tx.payment_method === cardName;
-    const isOwn = Number(tx.is_own_spend) === 1;
 
     if (flow === 'in') {
       moneyIn += amt;
@@ -305,20 +328,18 @@ function summarizeMonth(rows, settings) {
     }
 
     // Money Out
+    const ownAmt = getEffectiveOwnAmount(tx);
     if (isCard) {
       cardSpend += amt;
       cardCatMap[tx.category] = (cardCatMap[tx.category] || 0) + amt;
-      if (isOwn) {
-        cardOwnSpend += amt;
-      } else {
-        cardOnlySpend += amt;
-      }
+      cardOwnSpend += ownAmt;
+      cardOnlySpend += Math.max(0, amt - ownAmt);
     }
 
-    if (isOwn) {
-      actualSpend += amt;
-      actualCatMap[tx.category] = (actualCatMap[tx.category] || 0) + amt;
-      actualMethodMap[tx.payment_method] = (actualMethodMap[tx.payment_method] || 0) + amt;
+    if (ownAmt > 0) {
+      actualSpend += ownAmt;
+      actualCatMap[tx.category] = (actualCatMap[tx.category] || 0) + ownAmt;
+      actualMethodMap[tx.payment_method] = (actualMethodMap[tx.payment_method] || 0) + ownAmt;
     }
   }
 
@@ -444,6 +465,8 @@ async function handleApi(request, env, url) {
     return json({ error: 'Unauthorized' }, 401);
   }
 
+  await ensureSchema(env.DB);
+
   // --- Settings ---
   if (path === '/api/settings' && method === 'GET') {
     const settings = await loadSettings(env.DB);
@@ -506,7 +529,7 @@ async function handleApi(request, env, url) {
     const settings = await loadSettings(env.DB);
     const plan = buildGraphPlan(rangeParam, anchorMonth, getSgtDateString());
     const { results } = await env.DB.prepare(
-      `SELECT date, month, amount, category, payment_method, is_own_spend
+      `SELECT date, month, amount, category, payment_method, is_own_spend, own_amount
        FROM transactions
        WHERE flow = 'out' AND date >= ? AND date <= ?
        ORDER BY date ASC`
@@ -522,7 +545,7 @@ async function handleApi(request, env, url) {
     for (const tx of results || []) {
       const amt = Number(tx.amount) || 0;
       const isCard = tx.payment_method === settings.card_name;
-      const isOwn = Number(tx.is_own_spend) === 1;
+      const ownAmt = getEffectiveOwnAmount(tx);
 
       let key;
       if (plan.granularity === 'day') key = tx.date;
@@ -530,9 +553,9 @@ async function handleApi(request, env, url) {
       else key = tx.month;
 
       const bucket = bucketMap.get(key);
-      if (isOwn) {
-        if (bucket) bucket.actual = r2(bucket.actual + amt);
-        actualCatMap[tx.category] = r2((actualCatMap[tx.category] || 0) + amt);
+      if (ownAmt > 0) {
+        if (bucket) bucket.actual = r2(bucket.actual + ownAmt);
+        actualCatMap[tx.category] = r2((actualCatMap[tx.category] || 0) + ownAmt);
       }
       if (isCard) {
         if (bucket) bucket.card = r2(bucket.card + amt);
@@ -629,10 +652,17 @@ async function handleApi(request, env, url) {
     const recentMonths = getRecentMonths(activeMonth, 6);
     const placeholders = recentMonths.map(() => '?').join(', ');
     const { results: trendRows } = await env.DB.prepare(
-      `SELECT month, flow, payment_method, is_own_spend, SUM(amount) AS total
+      `SELECT month, flow, payment_method,
+              SUM(amount) AS total,
+              SUM(CASE
+                WHEN flow = 'in' THEN 0
+                WHEN own_amount IS NOT NULL THEN own_amount
+                WHEN is_own_spend = 1 THEN amount
+                ELSE 0
+              END) AS own_total
        FROM transactions
        WHERE month IN (${placeholders})
-       GROUP BY month, flow, payment_method, is_own_spend`
+       GROUP BY month, flow, payment_method`
     )
       .bind(...recentMonths)
       .all();
@@ -645,6 +675,7 @@ async function handleApi(request, env, url) {
       const slot = trendMap[r.month];
       if (!slot) continue;
       const amt = Number(r.total) || 0;
+      const ownTotal = Number(r.own_total) || 0;
       if (r.flow === 'in') {
         slot.moneyIn = Math.round((slot.moneyIn + amt) * 100) / 100;
         continue;
@@ -652,8 +683,8 @@ async function handleApi(request, env, url) {
       if (r.payment_method === settings.card_name) {
         slot.cardSpend = Math.round((slot.cardSpend + amt) * 100) / 100;
       }
-      if (Number(r.is_own_spend) === 1) {
-        slot.actualSpend = Math.round((slot.actualSpend + amt) * 100) / 100;
+      if (ownTotal > 0) {
+        slot.actualSpend = Math.round((slot.actualSpend + ownTotal) * 100) / 100;
       }
     }
 
@@ -698,8 +729,24 @@ async function handleApi(request, env, url) {
     const defaultMethod = flow === 'in' ? 'PayNow' : settings.card_name;
     const paymentMethod =
       String(body.payment_method || defaultMethod).trim().slice(0, 40) || defaultMethod;
-    const isOwnSpend =
-      flow === 'in' ? 1 : body.is_own_spend === undefined ? 1 : body.is_own_spend ? 1 : 0;
+    let ownAmount = null;
+    let isOwnSpend = 1;
+    if (flow === 'out') {
+      if (body.own_amount !== undefined && body.own_amount !== null && body.own_amount !== '') {
+        const parsedOwn = parseAmount(body.own_amount);
+        if (!Number.isFinite(parsedOwn) || parsedOwn < 0) {
+          return json({ error: 'My portion must be 0 or greater' }, 400);
+        }
+        if (parsedOwn > amount) {
+          return json({ error: 'My portion cannot exceed total amount' }, 400);
+        }
+        ownAmount = parsedOwn;
+        isOwnSpend = parsedOwn > 0 ? 1 : 0;
+      } else {
+        isOwnSpend = body.is_own_spend === undefined ? 1 : body.is_own_spend ? 1 : 0;
+        ownAmount = isOwnSpend === 1 ? null : 0;
+      }
+    }
     const notes = String(body.notes || '').trim().slice(0, 300);
     const source =
       body.source === 'shortcut' || auth.mode === 'api_key' ? 'shortcut' : 'manual';
@@ -707,8 +754,8 @@ async function handleApi(request, env, url) {
 
     await env.DB.prepare(
       `INSERT INTO transactions
-       (id, date, month, flow, amount, merchant, category, payment_method, is_own_spend, notes, source, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       (id, date, month, flow, amount, merchant, category, payment_method, is_own_spend, own_amount, notes, source, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
       .bind(
         id,
@@ -720,6 +767,7 @@ async function handleApi(request, env, url) {
         category,
         paymentMethod,
         isOwnSpend,
+        ownAmount,
         notes,
         source,
         createdAt
@@ -738,6 +786,7 @@ async function handleApi(request, env, url) {
           category,
           payment_method: paymentMethod,
           is_own_spend: isOwnSpend,
+          own_amount: ownAmount,
           notes,
           source,
           created_at: createdAt,
@@ -799,21 +848,39 @@ async function handleApi(request, env, url) {
         body.payment_method !== undefined
           ? String(body.payment_method).trim().slice(0, 40) || existing.payment_method
           : existing.payment_method;
-      const nextIsOwn =
-        nextFlow === 'in'
-          ? 1
-          : body.is_own_spend !== undefined
-            ? body.is_own_spend
-              ? 1
-              : 0
-            : existing.is_own_spend;
+      let nextOwnAmount = existing.own_amount ?? null;
+      let nextIsOwn = existing.is_own_spend;
+      if (nextFlow === 'in') {
+        nextIsOwn = 1;
+        nextOwnAmount = null;
+      } else if (body.own_amount !== undefined) {
+        if (body.own_amount === null || body.own_amount === '') {
+          nextOwnAmount = null;
+          nextIsOwn = body.is_own_spend !== undefined ? (body.is_own_spend ? 1 : 0) : 1;
+        } else {
+          const parsedOwn = parseAmount(body.own_amount);
+          if (!Number.isFinite(parsedOwn) || parsedOwn < 0) {
+            return json({ error: 'My portion must be 0 or greater' }, 400);
+          }
+          if (parsedOwn > nextAmount) {
+            return json({ error: 'My portion cannot exceed total amount' }, 400);
+          }
+          nextOwnAmount = parsedOwn;
+          nextIsOwn = parsedOwn > 0 ? 1 : 0;
+        }
+      } else if (body.is_own_spend !== undefined) {
+        nextIsOwn = body.is_own_spend ? 1 : 0;
+        nextOwnAmount = nextIsOwn === 1 ? null : 0;
+      } else if (nextOwnAmount !== null && nextOwnAmount > nextAmount) {
+        nextOwnAmount = nextAmount;
+      }
       const nextNotes =
         body.notes !== undefined ? String(body.notes).trim().slice(0, 300) : existing.notes;
 
       await env.DB.prepare(
         `UPDATE transactions
          SET date = ?, month = ?, flow = ?, amount = ?, merchant = ?, category = ?,
-             payment_method = ?, is_own_spend = ?, notes = ?
+             payment_method = ?, is_own_spend = ?, own_amount = ?, notes = ?
          WHERE id = ?`
       )
         .bind(
@@ -825,6 +892,7 @@ async function handleApi(request, env, url) {
           nextCategory,
           nextMethod,
           nextIsOwn,
+          nextOwnAmount,
           nextNotes,
           id
         )
@@ -841,6 +909,7 @@ async function handleApi(request, env, url) {
           category: nextCategory,
           payment_method: nextMethod,
           is_own_spend: nextIsOwn,
+          own_amount: nextOwnAmount,
           notes: nextNotes,
         },
       });
@@ -865,6 +934,7 @@ async function handleApi(request, env, url) {
         'payment_method',
         'amount',
         'is_own_spend',
+        'own_amount',
         'notes',
         'source',
       ];
@@ -934,8 +1004,26 @@ async function handleApi(request, env, url) {
       )
         .trim()
         .slice(0, 40);
+      const parsedOwn =
+        flow === 'out' && item.own_amount !== undefined && item.own_amount !== null && item.own_amount !== ''
+          ? parseAmount(item.own_amount)
+          : null;
+      const ownAmount =
+        parsedOwn !== null && Number.isFinite(parsedOwn)
+          ? Math.max(0, Math.min(amount, parsedOwn))
+          : null;
       const isOwn =
-        flow === 'in' ? 1 : item.is_own_spend === undefined ? 1 : item.is_own_spend ? 1 : 0;
+        flow === 'in'
+          ? 1
+          : ownAmount !== null
+            ? ownAmount > 0
+              ? 1
+              : 0
+            : item.is_own_spend === undefined
+              ? 1
+              : item.is_own_spend
+                ? 1
+                : 0;
       const notes = String(item.notes || '').trim().slice(0, 300);
       const createdAt =
         typeof item.created_at === 'string' && item.created_at
@@ -944,8 +1032,8 @@ async function handleApi(request, env, url) {
 
       const res = await env.DB.prepare(
         `INSERT OR IGNORE INTO transactions
-         (id, date, month, flow, amount, merchant, category, payment_method, is_own_spend, notes, source, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'import', ?)`
+         (id, date, month, flow, amount, merchant, category, payment_method, is_own_spend, own_amount, notes, source, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'import', ?)`
       )
         .bind(
           id,
@@ -957,6 +1045,7 @@ async function handleApi(request, env, url) {
           category,
           paymentMethod,
           isOwn,
+          ownAmount,
           notes,
           createdAt
         )
