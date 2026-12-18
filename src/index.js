@@ -16,16 +16,19 @@ const DEFAULT_SETTINGS = {
   bonus_cap_spend: 600,
 };
 
-const EXPENSE_CATEGORIES = [
+const CHROMO_BONUS_CATEGORIES = [
   'Dining',
-  'Clothing',
-  'Online Shopping',
-  'Groceries',
-  'Rent',
-  'Bills',
+  'Shopping',
+  'Transport',
   'Entertainment',
-  'Badminton',
-  'Gym',
+  'Wellness',
+  'Travel',
+];
+
+const EXPENSE_CATEGORIES = [
+  ...CHROMO_BONUS_CATEGORIES,
+  'Rent',
+  'Telco',
   'Others',
 ];
 
@@ -325,8 +328,9 @@ function summarizeMonth(rows, settings) {
     .map(([category, total]) => ({ category, total: r2(total) }))
     .sort((a, b) => b.total - a.total);
 
-  // DBS Chromo: 5% on top 2 categories (up to S$600 spend each = S$30/cat) when S$500 min spend met; 1% base on rest
-  const top2 = cardCategories.slice(0, 2);
+  // DBS Chromo: 5% on top 2 eligible bonus categories (up to S$600 spend each = S$30/cat) when S$500 min spend met; 1% base on rest
+  const bonusSet = new Set(CHROMO_BONUS_CATEGORIES);
+  const top2 = cardCategories.filter((c) => bonusSet.has(c.category)).slice(0, 2);
   let estimatedCashback = 0;
   if (cardSpend >= target) {
     let bonusQualifiedSpend = 0;
