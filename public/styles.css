@@ -470,6 +470,21 @@ html, body {
   padding-bottom: 10px;
 }
 
+.cashback-summary-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fef9c3, #d1fae5);
+  border: 1.5px solid #eab308;
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--text);
+}
+
 .chip {
   border: 1.5px solid var(--border);
   background: var(--surface-2);

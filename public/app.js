@@ -373,10 +373,19 @@ function renderActualTab() {
   let rows = state.transactions.filter(
     (t) => t.flow === 'in' || Number(t.is_own_spend) === 1
   );
+  const cbBar = $('cashbackSummaryBar');
   if (state.actualFlowFilter === 'out') {
     rows = rows.filter((t) => t.flow !== 'in');
+    cbBar.classList.add('hidden');
   } else if (state.actualFlowFilter === 'in') {
     rows = rows.filter((t) => t.flow === 'in');
+    cbBar.classList.add('hidden');
+  } else if (state.actualFlowFilter === 'cashback') {
+    rows = rows.filter((t) => t.flow === 'in' && t.category === 'Cashback');
+    cbBar.innerHTML = `<span>✨ This Month: <strong>${fmtMoney(s.monthCashback)}</strong></span><span>All-Time: <strong class="emerald">${fmtMoney(s.allTimeCashback)}</strong></span>`;
+    cbBar.classList.remove('hidden');
+  } else {
+    cbBar.classList.add('hidden');
   }
 
   rows = sortTransactions(rows, state.actualSort);
