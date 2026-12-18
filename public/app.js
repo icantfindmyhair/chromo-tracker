@@ -24,7 +24,7 @@ const QUICK_MERCHANTS = [
   { name: 'Taobao', category: 'Shopping', icon: '📦' },
   { name: 'Shopee', category: 'Shopping', icon: '🛍️' },
   { name: 'ActiveSG', category: 'Wellness', icon: '💪' },
-  { name: 'Badminton', category: 'Entertainment', icon: '🏸' },
+  { name: 'Badminton', category: 'Entertainment', icon: '🏸', method: 'PayNow' },
 ];
 
 const INCOME_CATEGORIES = [
@@ -713,7 +713,7 @@ function renderModalControls() {
     const curVal = $('merchantInput').value.trim().toLowerCase();
     $('merchantQuickGroup').innerHTML = QUICK_MERCHANTS.map(
       (qm) =>
-        `<button type="button" class="chip ${curVal === qm.name.toLowerCase() ? 'active' : ''}" data-qm-name="${escapeHtml(qm.name)}" data-qm-cat="${escapeHtml(qm.category)}">${qm.icon} ${escapeHtml(qm.name)}</button>`
+        `<button type="button" class="chip ${curVal === qm.name.toLowerCase() ? 'active' : ''}" data-qm-name="${escapeHtml(qm.name)}" data-qm-cat="${escapeHtml(qm.category)}" data-qm-method="${escapeHtml(qm.method || '')}">${qm.icon} ${escapeHtml(qm.name)}</button>`
     ).join('');
   }
 
@@ -968,6 +968,9 @@ function wireEvents() {
     if (!btn) return;
     $('merchantInput').value = btn.dataset.qmName;
     state.modalCategory = btn.dataset.qmCat;
+    if (btn.dataset.qmMethod) {
+      state.modalMethod = btn.dataset.qmMethod;
+    }
     renderModalControls();
   });
 
