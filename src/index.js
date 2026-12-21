@@ -515,6 +515,96 @@ async function handleApi(request, env, url) {
     return json({ settings });
   }
 
+  // --- Bank Balance Vault (Hidden Real Balance Checkpoint) ---
+  if (path === '/api/balance' && (method === 'GET' || method === 'PUT')) {
+    if (method === 'PUT') {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: 'Invalid JSON body' }, 400);
+      }
+
+      const bankBal = parseAmount(body.bank_balance);
+      if (!Number.isFinite(bankBal) || bankBal < 0) {
+        return json({ error: 'Bank balance must be 0 or greater' }, 400);
+      }
+      const unpaidCard =
+        body.bank_unpaid_card === undefined || body.bank_unpaid_card === ''
+          ? 0
+          : parseAmount(body.bank_unpaid_card);
+      if (!Number.isFinite(unpaidCard) || unpaidCard < 0) {
+        return json({ error: 'Unpaid card balance must be 0 or greater' }, 400);
+      }
+      const asOf = normalizeDate(body.bank_as_of);
+
+      for (const [k, v] of [
+        ['bank_balance', String(bankBal)],
+        ['bank_as_of', asOf],
+        ['bank_unpaid_card', String(unpaidCard)],
+      ]) {
+        await env.DB.prepare(
+          'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+        )
+          .bind(k, v)
+          .run();
+      }
+    }
+
+    const settings = await loadSettings(env.DB);
+    const { results: rawSettings } = await env.DB.prepare(
+      "SELECT key, value FROM settings WHERE key IN ('bank_balance', 'bank_as_of', 'bank_unpaid_card')"
+    ).all();
+    const sMap = {};
+    for (const r of rawSettings || []) sMap[r.key] = r.value;
+
+    const asOf = sMap.bank_as_of || '';
+    if (!asOf) {
+      return json({
+        configured: false,
+        currency: settings.currency,
+        bankBalance: 0,
+        asOf: getSgtDateString(),
+        unpaidCard: 0,
+        moneyInSince: 0,
+        actualSpendSince: 0,
+        realBalance: 0,
+      });
+    }
+
+    const bankBalance = Number(sMap.bank_balance) || 0;
+    const unpaidCard = Number(sMap.bank_unpaid_card) || 0;
+    const { results: txSince } = await env.DB.prepare(
+      'SELECT flow, amount, is_own_spend, own_amount FROM transactions WHERE date >= ?'
+    )
+      .bind(asOf)
+      .all();
+
+    let moneyInSince = 0;
+    let actualSpendSince = 0;
+    for (const tx of txSince || []) {
+      if (tx.flow === 'in') {
+        moneyInSince += Number(tx.amount) || 0;
+      } else {
+        actualSpendSince += getEffectiveOwnAmount(tx);
+      }
+    }
+
+    const r2 = (n) => Math.round(n * 100) / 100;
+    const realBalance = r2(bankBalance + moneyInSince - actualSpendSince - unpaidCard);
+
+    return json({
+      configured: true,
+      currency: settings.currency,
+      bankBalance: r2(bankBalance),
+      asOf,
+      unpaidCard: r2(unpaidCard),
+      moneyInSince: r2(moneyInSince),
+      actualSpendSince: r2(actualSpendSince),
+      realBalance,
+    });
+  }
+
   // --- Graphs Endpoint (D / W / M / 6M / Y) ---
   if (path === '/api/graphs' && method === 'GET') {
     const rangeParam = (url.searchParams.get('range') || 'M').toUpperCase();
