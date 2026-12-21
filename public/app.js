@@ -944,41 +944,38 @@ function renderLeaderboardModal() {
   }
 }
 
-function syncBankAsOfDisplay() {
+function syncBankDateDisplays() {
   $('bankAsOfDisplay').textContent = formatDisplayDate($('bankAsOfInput').value);
+  $('cardPaidThroughDisplay').textContent = formatDisplayDate($('cardPaidThroughInput').value);
 }
 
 function renderBalanceSheet(data) {
   const cur = data.currency || state.settings.currency || 'S$';
   $('vaultCurrencyPrefix').textContent = cur;
-  $('vaultUnpaidPrefix').textContent = cur;
 
   if (data.configured) {
     $('balanceSummaryView').classList.remove('hidden');
     $('balanceForm').classList.add('hidden');
     const sign = data.realBalance < 0 ? '-' : '';
     $('vaultRealBalance').textContent = `${sign}${fmtMoney(Math.abs(data.realBalance))}`;
-    $('vaultAsOfSub').textContent = `Checkpoint as of ${formatDisplayDate(data.asOf)}`;
+    $('vaultAsOfSub').textContent = `Bank synced on ${formatDisplayDate(data.asOf)}`;
     $('vaultStartBal').textContent = fmtMoney(data.bankBalance);
+    $('vaultUnpaidCardLabel').textContent = `Unpaid ${data.cardName || 'Card'} (after ${formatDisplayDate(data.cardPaidThrough)})`;
+    $('vaultUnpaidCardVal').textContent = `-${fmtMoney(data.unpaidCardSpend)}`;
+    $('vaultNonCardSpend').textContent = `-${fmtMoney(data.nonCardSpendSince)}`;
     $('vaultMoneyIn').textContent = `+${fmtMoney(data.moneyInSince)}`;
-    $('vaultActualSpend').textContent = `-${fmtMoney(data.actualSpendSince)}`;
-    if (data.unpaidCard > 0) {
-      $('vaultUnpaidRow').classList.remove('hidden');
-      $('vaultUnpaidVal').textContent = `-${fmtMoney(data.unpaidCard)}`;
-    } else {
-      $('vaultUnpaidRow').classList.add('hidden');
-    }
+
     $('bankBalanceInput').value = Number(data.bankBalance).toFixed(2);
     $('bankAsOfInput').value = data.asOf;
-    $('bankUnpaidInput').value = Number(data.unpaidCard).toFixed(2);
+    $('cardPaidThroughInput').value = data.cardPaidThrough;
   } else {
     $('balanceSummaryView').classList.add('hidden');
     $('balanceForm').classList.remove('hidden');
     $('bankBalanceInput').value = '0.00';
-    $('bankAsOfInput').value = getSgtDate();
-    $('bankUnpaidInput').value = '0.00';
+    $('bankAsOfInput').value = data.asOf || getSgtDate();
+    $('cardPaidThroughInput').value = data.cardPaidThrough || getSgtDate();
   }
-  syncBankAsOfDisplay();
+  syncBankDateDisplays();
 }
 
 async function openBalanceModal() {
@@ -1095,11 +1092,18 @@ function wireEvents() {
       setTimeout(() => $('bankBalanceInput').focus(), 40);
     }
   });
-  $('bankAsOfInput').addEventListener('change', syncBankAsOfDisplay);
-  $('bankAsOfInput').addEventListener('input', syncBankAsOfDisplay);
+  $('bankAsOfInput').addEventListener('change', syncBankDateDisplays);
+  $('bankAsOfInput').addEventListener('input', syncBankDateDisplays);
   $('bankAsOfInput').addEventListener('click', () => {
     if (typeof $('bankAsOfInput').showPicker === 'function') {
       try { $('bankAsOfInput').showPicker(); } catch {}
+    }
+  });
+  $('cardPaidThroughInput').addEventListener('change', syncBankDateDisplays);
+  $('cardPaidThroughInput').addEventListener('input', syncBankDateDisplays);
+  $('cardPaidThroughInput').addEventListener('click', () => {
+    if (typeof $('cardPaidThroughInput').showPicker === 'function') {
+      try { $('cardPaidThroughInput').showPicker(); } catch {}
     }
   });
   $('balanceForm').addEventListener('submit', async (e) => {
@@ -1111,11 +1115,11 @@ function wireEvents() {
         body: JSON.stringify({
           bank_balance: $('bankBalanceInput').value.trim(),
           bank_as_of: $('bankAsOfInput').value,
-          bank_unpaid_card: $('bankUnpaidInput').value.trim(),
+          card_paid_through: $('cardPaidThroughInput').value,
         }),
       });
       renderBalanceSheet(data);
-      showToast('Bank checkpoint saved');
+      showToast('Bank balance updated');
     } catch (err) {
       showToast(err.message);
     } finally {
@@ -1327,7 +1331,6 @@ function wireEvents() {
   wireCentsInput($('amountInput'));
   wireCentsInput($('ownAmountInput'));
   wireCentsInput($('bankBalanceInput'));
-  wireCentsInput($('bankUnpaidInput'));
 
   // Save entry
   $('txForm').addEventListener('submit', async (e) => {

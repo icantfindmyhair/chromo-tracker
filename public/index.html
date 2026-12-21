@@ -366,24 +366,24 @@
 
         <div class="info-box">
           <div class="vault-row">
-            <span class="muted">Starting Bank Balance</span>
+            <span class="muted">Bank Balance</span>
             <strong id="vaultStartBal">S$0.00</strong>
           </div>
-          <div class="vault-row hidden" id="vaultUnpaidRow">
-            <span class="muted">Initial Unpaid Card</span>
-            <strong id="vaultUnpaidVal" class="rose">-S$0.00</strong>
+          <div class="vault-row">
+            <span class="muted" id="vaultUnpaidCardLabel">Unpaid Card (after 14th)</span>
+            <strong id="vaultUnpaidCardVal" class="rose">-S$0.00</strong>
           </div>
           <div class="vault-row">
-            <span class="muted">Money In (since date)</span>
+            <span class="muted">New Non-Card Spend</span>
+            <strong id="vaultNonCardSpend" class="rose">-S$0.00</strong>
+          </div>
+          <div class="vault-row">
+            <span class="muted">New Money In</span>
             <strong id="vaultMoneyIn" class="emerald">+S$0.00</strong>
-          </div>
-          <div class="vault-row">
-            <span class="muted">Actual Spend (since date)</span>
-            <strong id="vaultActualSpend" class="rose">-S$0.00</strong>
           </div>
         </div>
 
-        <button type="button" id="toggleEditBalanceBtn" class="btn-secondary full-width">Update Bank Checkpoint</button>
+        <button type="button" id="toggleEditBalanceBtn" class="btn-secondary full-width">Update Bank Balance</button>
       </div>
 
       <form id="balanceForm" class="stack-md">
@@ -405,7 +405,7 @@
 
         <div class="two-col">
           <div>
-            <label class="field-label" for="bankAsOfInput">As-of Date</label>
+            <label class="field-label" for="bankAsOfInput">Balance As-of Date</label>
             <div class="date-picker-wrap">
               <span id="bankAsOfDisplay" class="date-display-text"></span>
               <span class="date-cal-icon" aria-hidden="true">&#128197;</span>
@@ -413,17 +413,11 @@
             </div>
           </div>
           <div>
-            <label class="field-label" for="bankUnpaidInput">Unpaid Card (opt.)</label>
-            <div class="portion-input-box" style="width:100%;padding:9px 10px">
-              <span class="portion-prefix" id="vaultUnpaidPrefix">S$</span>
-              <input
-                id="bankUnpaidInput"
-                type="text"
-                inputmode="numeric"
-                pattern="[0-9.]*"
-                value="0.00"
-                autocomplete="off"
-              />
+            <label class="field-label" for="cardPaidThroughInput">Card Paid Through</label>
+            <div class="date-picker-wrap">
+              <span id="cardPaidThroughDisplay" class="date-display-text"></span>
+              <span class="date-cal-icon" aria-hidden="true">&#128197;</span>
+              <input id="cardPaidThroughInput" type="date" required />
             </div>
           </div>
         </div>
