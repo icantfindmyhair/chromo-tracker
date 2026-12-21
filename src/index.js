@@ -67,6 +67,20 @@ export function getSgtMonthString(now = new Date()) {
   return getSgtDateString(now).slice(0, 7);
 }
 
+export function getMostRecentStatementDate(todaySgt, statementDay = 14) {
+  const [y, m, d] = todaySgt.split('-').map(Number);
+  let targetY = y;
+  let targetM = m;
+  if (d < statementDay) {
+    targetM -= 1;
+    if (targetM === 0) {
+      targetM = 12;
+      targetY -= 1;
+    }
+  }
+  return `${targetY}-${String(targetM).padStart(2, '0')}-${String(statementDay).padStart(2, '0')}`;
+}
+
 export function getRecentMonths(endMonth, count = 6) {
   const [yStr, mStr] = endMonth.split('-');
   let y = Number(yStr);
@@ -517,6 +531,9 @@ async function handleApi(request, env, url) {
 
   // --- Bank Balance Vault (Hidden Real Balance Checkpoint) ---
   if (path === '/api/balance' && (method === 'GET' || method === 'PUT')) {
+    const todaySgt = getSgtDateString();
+    const defaultPaidThrough = getMostRecentStatementDate(todaySgt, 14);
+
     if (method === 'PUT') {
       let body;
       try {
@@ -529,19 +546,17 @@ async function handleApi(request, env, url) {
       if (!Number.isFinite(bankBal) || bankBal < 0) {
         return json({ error: 'Bank balance must be 0 or greater' }, 400);
       }
-      const unpaidCard =
-        body.bank_unpaid_card === undefined || body.bank_unpaid_card === ''
-          ? 0
-          : parseAmount(body.bank_unpaid_card);
-      if (!Number.isFinite(unpaidCard) || unpaidCard < 0) {
-        return json({ error: 'Unpaid card balance must be 0 or greater' }, 400);
-      }
-      const asOf = normalizeDate(body.bank_as_of);
+      const asOf = body.bank_as_of ? normalizeDate(body.bank_as_of) : todaySgt;
+      const cardPaidThrough = body.card_paid_through
+        ? normalizeDate(body.card_paid_through)
+        : defaultPaidThrough;
+      const savedAt = new Date().toISOString();
 
       for (const [k, v] of [
         ['bank_balance', String(bankBal)],
         ['bank_as_of', asOf],
-        ['bank_unpaid_card', String(unpaidCard)],
+        ['bank_saved_at', savedAt],
+        ['card_paid_through', cardPaidThrough],
       ]) {
         await env.DB.prepare(
           'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
@@ -553,7 +568,7 @@ async function handleApi(request, env, url) {
 
     const settings = await loadSettings(env.DB);
     const { results: rawSettings } = await env.DB.prepare(
-      "SELECT key, value FROM settings WHERE key IN ('bank_balance', 'bank_as_of', 'bank_unpaid_card')"
+      "SELECT key, value FROM settings WHERE key IN ('bank_balance', 'bank_as_of', 'bank_saved_at', 'card_paid_through')"
     ).all();
     const sMap = {};
     for (const r of rawSettings || []) sMap[r.key] = r.value;
@@ -563,44 +578,67 @@ async function handleApi(request, env, url) {
       return json({
         configured: false,
         currency: settings.currency,
+        cardName: settings.card_name,
         bankBalance: 0,
-        asOf: getSgtDateString(),
-        unpaidCard: 0,
+        asOf: todaySgt,
+        cardPaidThrough: defaultPaidThrough,
+        unpaidCardSpend: 0,
+        nonCardSpendSince: 0,
         moneyInSince: 0,
-        actualSpendSince: 0,
         realBalance: 0,
       });
     }
 
     const bankBalance = Number(sMap.bank_balance) || 0;
-    const unpaidCard = Number(sMap.bank_unpaid_card) || 0;
-    const { results: txSince } = await env.DB.prepare(
-      'SELECT flow, amount, is_own_spend, own_amount FROM transactions WHERE date >= ?'
+    const savedAt = sMap.bank_saved_at || '';
+    const cardPaidThrough = sMap.card_paid_through || defaultPaidThrough;
+    const cardName = settings.card_name;
+
+    // 1. Unpaid credit card own-spend: all DBS Chromo Money Out dated AFTER cardPaidThrough
+    const { results: cardRows } = await env.DB.prepare(
+      "SELECT flow, amount, is_own_spend, own_amount FROM transactions WHERE flow = 'out' AND payment_method = ? AND date > ?"
     )
-      .bind(asOf)
+      .bind(cardName, cardPaidThrough)
       .all();
 
+    let unpaidCardSpend = 0;
+    for (const tx of cardRows || []) {
+      unpaidCardSpend += getEffectiveOwnAmount(tx);
+    }
+
+    // 2. New non-card spend & new Money In AFTER the bank checkpoint was saved
+    //    (past non-card expenses & past income are already reflected in bankBalance!)
+    const { results: afterRows } = await env.DB.prepare(
+      `SELECT flow, amount, payment_method, is_own_spend, own_amount, date, created_at
+       FROM transactions
+       WHERE date > ? OR (date = ? AND created_at > ?)`
+    )
+      .bind(asOf, asOf, savedAt)
+      .all();
+
+    let nonCardSpendSince = 0;
     let moneyInSince = 0;
-    let actualSpendSince = 0;
-    for (const tx of txSince || []) {
+    for (const tx of afterRows || []) {
       if (tx.flow === 'in') {
         moneyInSince += Number(tx.amount) || 0;
-      } else {
-        actualSpendSince += getEffectiveOwnAmount(tx);
+      } else if (tx.payment_method !== cardName) {
+        nonCardSpendSince += getEffectiveOwnAmount(tx);
       }
     }
 
     const r2 = (n) => Math.round(n * 100) / 100;
-    const realBalance = r2(bankBalance + moneyInSince - actualSpendSince - unpaidCard);
+    const realBalance = r2(bankBalance + moneyInSince - nonCardSpendSince - unpaidCardSpend);
 
     return json({
       configured: true,
       currency: settings.currency,
+      cardName,
       bankBalance: r2(bankBalance),
       asOf,
-      unpaidCard: r2(unpaidCard),
+      cardPaidThrough,
+      unpaidCardSpend: r2(unpaidCardSpend),
+      nonCardSpendSince: r2(nonCardSpendSince),
       moneyInSince: r2(moneyInSince),
-      actualSpendSince: r2(actualSpendSince),
       realBalance,
     });
   }
