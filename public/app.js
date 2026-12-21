@@ -852,6 +852,158 @@ function closeTxModal() {
   $('txModal').classList.add('hidden');
 }
 
+function renderLeaderboardModal() {
+  const s = state.summary;
+  if (!s) return;
+
+  const cap = s.bonusCapSpend || 750;
+  const cur = state.settings.currency || 'S$';
+  const totalsByCat = new Map((s.cardCategories || []).map((c) => [c.category, Number(c.total) || 0]));
+
+  const rankedBonus = CHROMO_BONUS_CATEGORIES.map((cat) => ({
+    category: cat,
+    total: totalsByCat.get(cat) || 0,
+  })).sort((a, b) => b.total - a.total);
+
+  const secondTotal = rankedBonus[1]?.total || 0;
+
+  $('leaderboardSubtext').textContent = s.targetMet
+    ? `${formatMonthLabel(state.month)} · Top 2 earn 5% cashback (up to ${cur}${cap}/cat)`
+    : `${formatMonthLabel(state.month)} · Spend ${fmtMoney(s.remaining)} more to unlock 5% on your top 2`;
+
+  $('leaderboardList').innerHTML = rankedBonus
+    .map((item, idx) => {
+      const rank = idx + 1;
+      const isTop2 = idx < 2 && item.total > 0;
+      const pct = Math.min(100, Math.round((item.total / cap) * 100));
+      const badge = getCatBadge(item.category);
+      const color = CAT_COLORS[item.category] || '#0284c7';
+
+      const estCb =
+        isTop2 && s.targetMet
+          ? Math.min(item.total, cap) * 0.05 + Math.max(0, item.total - cap) * 0.01
+          : item.total * 0.01;
+
+      let tagHtml = `<span class="lb-tag lb-tag-base">1% Base</span>`;
+      if (isTop2 && s.targetMet) {
+        tagHtml = `<span class="lb-tag lb-tag-bonus">★ 5% Active</span>`;
+      } else if (isTop2) {
+        tagHtml = `<span class="lb-tag lb-tag-pending">Top ${rank} · 5% at ${cur}${s.target}</span>`;
+      }
+
+      let rightHint = `Est. ${fmtMoney(estCb)} cb`;
+      if (!isTop2 && secondTotal > 0) {
+        const diff = Math.max(0.01, secondTotal - item.total + 0.01);
+        rightHint = `${fmtMoney(diff)} behind #2`;
+      } else if (item.total >= cap && isTop2) {
+        rightHint = `Cap maxed · ${fmtMoney(estCb)} cb`;
+      }
+
+      return `
+        <div class="lb-row ${isTop2 ? 'lb-top' : ''}">
+          <div class="lb-head">
+            <div class="lb-left">
+              <span class="lb-rank">#${rank}</span>
+              <span class="lb-name">${badge.icon} ${escapeHtml(item.category)}</span>
+            </div>
+            ${tagHtml}
+          </div>
+          <div class="mini-track">
+            <div class="mini-fill" style="width:${pct}%;background:${color}"></div>
+          </div>
+          <div class="lb-meta">
+            <span><strong>${fmtMoney(item.total)}</strong> / ${cur}${cap} (${pct}%)</span>
+            <span>${rightHint}</span>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  // Show any non-bonus categories charged on the card (Rent, Telco, Others)
+  const bonusSet = new Set(CHROMO_BONUS_CATEGORIES);
+  const nonBonus = (s.cardCategories || []).filter((c) => !bonusSet.has(c.category) && c.total > 0);
+  const nbWrap = $('leaderboardNonBonusWrap');
+  if (nonBonus.length) {
+    nbWrap.classList.remove('hidden');
+    $('leaderboardNonBonusList').innerHTML = nonBonus
+      .map((item) => {
+        const badge = getCatBadge(item.category);
+        return `
+          <div class="lb-row lb-nonbonus">
+            <div class="lb-head">
+              <span class="lb-name">${badge.icon} ${escapeHtml(item.category)}</span>
+              <strong>${fmtMoney(item.total)}</strong>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  } else {
+    nbWrap.classList.add('hidden');
+  }
+}
+
+function syncBankAsOfDisplay() {
+  $('bankAsOfDisplay').textContent = formatDisplayDate($('bankAsOfInput').value);
+}
+
+function renderBalanceSheet(data) {
+  const cur = data.currency || state.settings.currency || 'S$';
+  $('vaultCurrencyPrefix').textContent = cur;
+  $('vaultUnpaidPrefix').textContent = cur;
+
+  if (data.configured) {
+    $('balanceSummaryView').classList.remove('hidden');
+    $('balanceForm').classList.add('hidden');
+    const sign = data.realBalance < 0 ? '-' : '';
+    $('vaultRealBalance').textContent = `${sign}${fmtMoney(Math.abs(data.realBalance))}`;
+    $('vaultAsOfSub').textContent = `Checkpoint as of ${formatDisplayDate(data.asOf)}`;
+    $('vaultStartBal').textContent = fmtMoney(data.bankBalance);
+    $('vaultMoneyIn').textContent = `+${fmtMoney(data.moneyInSince)}`;
+    $('vaultActualSpend').textContent = `-${fmtMoney(data.actualSpendSince)}`;
+    if (data.unpaidCard > 0) {
+      $('vaultUnpaidRow').classList.remove('hidden');
+      $('vaultUnpaidVal').textContent = `-${fmtMoney(data.unpaidCard)}`;
+    } else {
+      $('vaultUnpaidRow').classList.add('hidden');
+    }
+    $('bankBalanceInput').value = Number(data.bankBalance).toFixed(2);
+    $('bankAsOfInput').value = data.asOf;
+    $('bankUnpaidInput').value = Number(data.unpaidCard).toFixed(2);
+  } else {
+    $('balanceSummaryView').classList.add('hidden');
+    $('balanceForm').classList.remove('hidden');
+    $('bankBalanceInput').value = '0.00';
+    $('bankAsOfInput').value = getSgtDate();
+    $('bankUnpaidInput').value = '0.00';
+  }
+  syncBankAsOfDisplay();
+}
+
+async function openBalanceModal() {
+  $('balanceModal').classList.remove('hidden');
+  try {
+    const data = await api('/api/balance');
+    renderBalanceSheet(data);
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+function closeBalanceModal() {
+  $('balanceModal').classList.add('hidden');
+}
+
+function openLeaderboardModal() {
+  renderLeaderboardModal();
+  $('leaderboardModal').classList.remove('hidden');
+}
+
+function closeLeaderboardModal() {
+  $('leaderboardModal').classList.add('hidden');
+}
+
 function openInfoModal() {
   $('infoModal').classList.remove('hidden');
 }
@@ -930,6 +1082,51 @@ function wireEvents() {
   $('closeTxModalBtn').addEventListener('click', closeTxModal);
   $('txModal').addEventListener('click', (e) => {
     if (e.target === $('txModal')) closeTxModal();
+  });
+
+  $('balanceBtn').addEventListener('click', openBalanceModal);
+  $('closeBalanceBtn').addEventListener('click', closeBalanceModal);
+  $('balanceModal').addEventListener('click', (e) => {
+    if (e.target === $('balanceModal')) closeBalanceModal();
+  });
+  $('toggleEditBalanceBtn').addEventListener('click', () => {
+    $('balanceForm').classList.toggle('hidden');
+    if (!$('balanceForm').classList.contains('hidden')) {
+      setTimeout(() => $('bankBalanceInput').focus(), 40);
+    }
+  });
+  $('bankAsOfInput').addEventListener('change', syncBankAsOfDisplay);
+  $('bankAsOfInput').addEventListener('input', syncBankAsOfDisplay);
+  $('bankAsOfInput').addEventListener('click', () => {
+    if (typeof $('bankAsOfInput').showPicker === 'function') {
+      try { $('bankAsOfInput').showPicker(); } catch {}
+    }
+  });
+  $('balanceForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('saveBalanceBtn').disabled = true;
+    try {
+      const data = await api('/api/balance', {
+        method: 'PUT',
+        body: JSON.stringify({
+          bank_balance: $('bankBalanceInput').value.trim(),
+          bank_as_of: $('bankAsOfInput').value,
+          bank_unpaid_card: $('bankUnpaidInput').value.trim(),
+        }),
+      });
+      renderBalanceSheet(data);
+      showToast('Bank checkpoint saved');
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      $('saveBalanceBtn').disabled = false;
+    }
+  });
+
+  $('openLeaderboardBtn').addEventListener('click', openLeaderboardModal);
+  $('closeLeaderboardBtn').addEventListener('click', closeLeaderboardModal);
+  $('leaderboardModal').addEventListener('click', (e) => {
+    if (e.target === $('leaderboardModal')) closeLeaderboardModal();
   });
 
   $('infoBtn').addEventListener('click', openInfoModal);
@@ -1129,6 +1326,8 @@ function wireEvents() {
   };
   wireCentsInput($('amountInput'));
   wireCentsInput($('ownAmountInput'));
+  wireCentsInput($('bankBalanceInput'));
+  wireCentsInput($('bankUnpaidInput'));
 
   // Save entry
   $('txForm').addEventListener('submit', async (e) => {
